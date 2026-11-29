@@ -1,11 +1,11 @@
 """Apply migrations using the same settings as the API."""
 
 from alembic import context
-from sqlalchemy import MetaData
 
 from order_sandbox.database import database_engine
+from order_sandbox.models import Base
 
-target_metadata = MetaData()
+target_metadata = Base.metadata
 
 
 def run_migrations() -> None:
