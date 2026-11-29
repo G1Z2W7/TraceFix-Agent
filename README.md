@@ -23,7 +23,7 @@ TraceFix Agent 用可验证的回放和回归评测帮助开发者定位 Agent �
 
 ## 当前状态
 
-Order Sandbox 已有 FastAPI 服务骨架和 PostgreSQL 迁移基线。订单业务将在后续 PR 加入。
+Order Sandbox 支持创建和查询单商品订单。订单存放在 PostgreSQL 中。
 
 查看以下文档了解范围和开发计划：
 
@@ -54,6 +54,22 @@ curl.exe -i http://127.0.0.1:8000/ready
 两个接口正常时都返回 `200`。`/health` 表示 HTTP 进程可响应，`/ready` 通过 `SELECT 1` 检查数据库连接。运行 `docker compose stop postgres` 后，前者仍返回 `200`，后者返回 `503`。执行 `docker compose up -d --wait postgres`，再次请求 `/ready`，应恢复为 `200`。
 
 默认数据库仅供本地开发，端口为 `55432`。应用和 Alembic 都读取 `TRACEFIX_DATABASE_URL`。退出时先用 `Ctrl+C` 停止 API，再运行 `docker compose down`。
+
+## 创建并查询订单
+
+保持 API 和 PostgreSQL 运行。在另一个 PowerShell 终端执行：
+
+```powershell
+$order = Invoke-RestMethod -Uri 'http://127.0.0.1:8000/orders' -Method Post -ContentType 'application/json' -Body '{"sku":"SKU-DEMO-01","quantity":2}'
+Invoke-RestMethod -Uri "http://127.0.0.1:8000/orders/$($order.id)"
+docker compose exec -T postgres psql -U tracefix -d order_sandbox -c "SELECT id, sku, quantity FROM orders WHERE id = '$($order.id)';"
+```
+
+创建接口返回 HTTP `201` 和订单 UUID。查询接口返回 HTTP `200`，SQL 输出应包含相同的 UUID、SKU 和数量。
+
+将请求体的 `quantity` 改成 `0`，再次发送请求。FastAPI 返回 `422`，订单表不会新增一行。用一个不存在的 UUID 调用查询接口，结果为 `404`。
+
+迁移 `0002` 创建订单表。回退到 `0001` 会删除订单表及其数据。迁移回退练习使用下面的隔离测试库。
 
 ## 验证后端
 
