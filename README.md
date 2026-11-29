@@ -23,7 +23,7 @@ TraceFix Agent 用可验证的回放和回归评测帮助开发者定位 Agent �
 
 ## 当前状态
 
-项目处于工程规则建设阶段。产品代码尚未开始。
+Order Sandbox 已有 FastAPI 服务骨架和 PostgreSQL 迁移基线。订单业务将在后续 PR 加入。
 
 查看以下文档了解范围和开发计划：
 
@@ -32,6 +32,50 @@ TraceFix Agent 用可验证的回放和回归评测帮助开发者定位 Agent �
 - [贡献指南](CONTRIBUTING.md)
 - [中文学习指南](docs/zh-CN/LEARNING_GUIDE.md)
 - [架构决策记录](docs/adr/README.md)
+
+## 本地启动
+
+安装 Python 3.12、uv 和带 Compose 的 Docker，并启动 Docker 引擎。在仓库根目录运行：
+
+```powershell
+uv sync --locked
+docker compose up -d --wait postgres
+uv run --locked alembic upgrade head
+uv run --locked uvicorn order_sandbox.api:create_app --factory
+```
+
+在另一个终端检查接口：
+
+```powershell
+curl.exe -i http://127.0.0.1:8000/health
+curl.exe -i http://127.0.0.1:8000/ready
+```
+
+两个接口正常时都返回 `200`。`/health` 表示 HTTP 进程可响应，`/ready` 通过 `SELECT 1` 检查数据库连接。运行 `docker compose stop postgres` 后，前者仍返回 `200`，后者返回 `503`。执行 `docker compose up -d --wait postgres`，再次请求 `/ready`，应恢复为 `200`。
+
+默认数据库仅供本地开发，端口为 `55432`。应用和 Alembic 都读取 `TRACEFIX_DATABASE_URL`。退出时先用 `Ctrl+C` 停止 API，再运行 `docker compose down`。
+
+## 验证后端
+
+```powershell
+uv run --locked ruff check order_sandbox migrations tests/test_health.py tests/test_postgres.py
+uv run --locked ruff format --check order_sandbox migrations tests/test_health.py tests/test_postgres.py
+uv run --locked mypy
+uv run --locked pytest -m "not postgres"
+```
+
+在单独的 PowerShell 会话中启动隔离测试库。迁移测试会实际执行升级、回退和再升级，并检查每一步的数据库版本：
+
+```powershell
+$env:TRACEFIX_POSTGRES_PORT = "55433"
+$env:TRACEFIX_POSTGRES_DB = "order_sandbox_test"
+$env:TRACEFIX_DATABASE_URL = "postgresql+psycopg://tracefix:tracefix-local@127.0.0.1:55433/order_sandbox_test"
+docker compose -p tracefix-test up -d --wait postgres
+uv run --locked pytest -m postgres
+docker compose -p tracefix-test down
+```
+
+提交 PR 时，GitHub Actions 会运行这些检查，并额外验证真实 PostgreSQL 停机和重启时的 HTTP 状态。
 
 ## 开发流程
 
