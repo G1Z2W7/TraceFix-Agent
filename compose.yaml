@@ -1,0 +1,19 @@
+services:
+  postgres:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_USER: tracefix
+      POSTGRES_PASSWORD: tracefix-local
+      POSTGRES_DB: ${TRACEFIX_POSTGRES_DB:-order_sandbox}
+    ports:
+      - "127.0.0.1:${TRACEFIX_POSTGRES_PORT:-55432}:5432"
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U tracefix -d \"$$POSTGRES_DB\""]
+      interval: 2s
+      timeout: 3s
+      retries: 15
+
+volumes:
+  postgres-data:
